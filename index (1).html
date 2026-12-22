@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Charades</title>
+<meta name="claude:search" content="A family party guessing game like charades, played with a phone held on your forehead. Pick topics from bright square tiles, choose a time, tilt for correct or skip, and see every word at the end.">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;700&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:Fredoka,system-ui,sans-serif;background:#fff6e5;color:#3b2a5a;-webkit-user-select:none;user-select:none;touch-action:manipulation}
+section{display:none;height:100vh;height:100dvh;max-width:640px;margin:auto;flex-direction:column;gap:16px;padding:max(16px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(16px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
+section.on{display:flex}
+button{font:inherit;font-weight:700;border:0;border-radius:24px;cursor:pointer;color:#3b2a5a;background:#fff;padding:14px;box-shadow:0 5px 0 #0002}
+button:active{transform:translateY(3px);box-shadow:0 2px 0 #0002}
+h1{text-align:center;font-size:2rem}
+.scroll{flex:1;min-height:0;overflow-y:auto}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:14px;padding:6px 4px 12px}
+.tile{aspect-ratio:1;background:var(--c);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;font-size:1.2rem;text-shadow:0 2px 0 #0003;border:6px solid transparent;position:relative}
+.tile span{font-size:3.6rem}
+.tile[aria-pressed=true]{border-color:#3b2a5a}
+.tile[aria-pressed=true]::after{content:"✓";position:absolute;top:6px;right:8px;width:30px;height:30px;border-radius:50%;background:#3b2a5a;font-size:1.1rem;line-height:30px;text-shadow:none}
+.big{background:#ff5c8a;color:#fff;font-size:1.6rem;padding:18px;flex:none}
+.big:disabled{opacity:.35}
+.back{align-self:flex-start;flex:none}
+.logo{font-size:2.8rem;letter-spacing:.08em;color:#ff5c8a}
+[hidden]{display:none!important}
+h2{text-align:center;font-size:1.3rem;margin-bottom:10px}
+.pick{min-height:0;display:flex;flex-direction:column;justify-content:center}
+.round{flex:3}.each{flex:2}
+.times{display:grid;gap:12px}
+.round .times{grid-template-columns:1fr 1fr}
+.round .times button{height:min(13vh,110px);font-size:1.9rem;padding:0}
+.each .times{grid-template-columns:repeat(4,1fr)}
+.each .times button{height:min(9vh,76px);font-size:1.4rem;padding:0}
+.times button[aria-pressed=true]{background:#ffd23f}
+#play{max-width:none;background:#4db6ff;color:#fff;text-align:center}
+#play.yes{background:#2fbf71}#play.no{background:#ff7a45}
+.top{display:flex;justify-content:space-between;align-items:center;font-size:1.6rem;font-weight:700}
+#stage{flex:1;min-height:0;display:flex;align-items:center;justify-content:center}
+#word{width:100%;text-transform:uppercase;font-weight:700;line-height:1.1;text-shadow:0 4px 0 #0002}
+#taps{display:flex;gap:14px}#taps button{flex:1}
+.score{display:grid;grid-template-columns:1fr 1fr;gap:14px;text-align:center}
+.score div{border-radius:24px;padding:14px;color:#fff;background:#2fbf71;font-size:1.1rem}
+.score div+div{background:#ff7a45}
+.score b{display:block;font-size:3rem}
+ol{list-style-position:inside}
+li{background:#fff;border-radius:16px;padding:12px 16px;margin-bottom:8px;text-transform:uppercase;font-weight:500}
+li.y{background:#d9f7e6}li.n{background:#ffe3d6}
+</style>
+</head>
+<body>
+<section id="home" class="on">
+  <h1 class="logo">CHARADES</h1>
+  <div class="scroll"><div class="grid" id="topics"></div></div>
+  <button class="big" id="go" hidden>Start</button>
+</section>
+
+<section id="time">
+  <button class="back" data-go="home" aria-label="Back">←</button>
+  <div class="pick round"><h2>Round time</h2><div class="times" id="times"></div></div>
+  <div class="pick each"><h2>Time per word</h2><div class="times" id="wordTimes"></div></div>
+  <button class="big" id="start">Start</button>
+</section>
+
+<section id="play">
+  <div class="top"><span id="clock"></span><button id="quit" aria-label="Quit">✕</button><span id="score"></span></div>
+  <div id="stage"><div id="word" aria-live="polite"></div></div>
+  <div id="taps"><button id="skip">✕ Skip</button><button id="right">✓ Correct</button></div>
+</section>
+
+<section id="end">
+  <h1>🏆 Results</h1>
+  <div class="score"><div><b id="nRight"></b>Right</div><div><b id="nWrong"></b>Wrong</div></div>
+  <div class="scroll"><ol id="list"></ol></div>
+  <button class="big" id="again">Play again</button>
+  <button data-go="home">Topics</button>
+</section>
+
+<script>
+const TOPICS={"Animals": ["🐶", "#ff8a5c", "Dog,Cat,Chicken,Duck,Pig,Cow,Horse,Fish,Rabbit,Mouse,Elephant,Monkey,Tiger,Lion,Bear,Snake,Frog,Turtle,Bird,Bee,Ant,Butterfly,Mosquito,Spider,Goat,Sheep,Buffalo,Giraffe,Penguin,Panda,Shark,Dolphin,Crab,Octopus,Crocodile,Kangaroo,Flamingo,Sloth,Peacock,Hedgehog,Koala,Jellyfish,Chameleon,Walrus,Ostrich,Platypus,Axolotl,Pangolin,Narwhal,Meerkat"], "Jobs": ["👩‍🚒", "#4db6ff", "Teacher,Doctor,Nurse,Police officer,Firefighter,Farmer,Chef,Waiter,Driver,Singer,Dancer,Pilot,Dentist,Cleaner,Builder,Painter,Hairdresser,Photographer,Soldier,Lifeguard,Baker,Fisherman,Mechanic,Cashier,Security guard,Delivery rider,Tailor,Actor,Vet,Butcher,Gardener,Magician,Clown,Judge,Flight attendant,Architect,Lawyer,Astronaut,Scientist,Electrician,Translator,Librarian,Accountant,Tour guide,Pharmacist,Archaeologist,Sommelier,Cartographer,Beekeeper,Glassblower"], "Food": ["🍜", "#ffb627", "Pho,Banh mi,Pizza,Hamburger,Fried chicken,Sushi,Spring rolls,Hot pot,Sandwich,Steak,Pasta,Taco,Fried rice,Hot dog,French fries,Bun cha,Com tam,Banh xeo,Ramen,Dumplings,Salad,Soup,Pancakes,Ice cream,Cake,Donut,Omelette,Kimbap,Instant noodles,Grilled pork,Sticky rice,Porridge,BBQ,Burrito,Popcorn,Bun bo Hue,Pad Thai,Tteokbokki,Dim sum,Lasagna,Waffles,Croissant,Curry,Kebab,Nachos,Paella,Tiramisu,Risotto,Peking duck,Tom yum"], "Sports": ["⚽", "#3ccf91", "Soccer,Basketball,Volleyball,Badminton,Tennis,Table tennis,Swimming,Running,Cycling,Boxing,Karate,Golf,Baseball,Bowling,Yoga,Skateboarding,Surfing,Skiing,Diving,Fishing,Climbing,Gymnastics,Weightlifting,Taekwondo,Ice skating,Rowing,Archery,Chess,Billiards,Tug of war,Jump rope,High jump,Long jump,Marathon,Judo,Rugby,Cricket,Fencing,Sumo,Hockey,Snowboarding,Water polo,Triathlon,Handball,Pickleball,Curling,Lacrosse,Bobsleigh,Pole vault,Sepak takraw"], "Countries": ["🌏", "#8f7bff", "Vietnam,China,Japan,South Korea,Thailand,Laos,Cambodia,Singapore,Malaysia,Indonesia,Philippines,India,USA,Canada,Mexico,Brazil,Argentina,England,France,Germany,Italy,Spain,Russia,Australia,New Zealand,Egypt,Greece,Turkey,Netherlands,Switzerland,Sweden,Portugal,South Africa,Saudi Arabia,Myanmar,Norway,Finland,Peru,Chile,Morocco,Kenya,Nepal,Iceland,Cuba,Mongolia,Bhutan,Luxembourg,Madagascar,Uruguay,Kazakhstan"], "Famous landmarks": ["🗼", "#ff6f91", "Eiffel Tower,Great Wall of China,Pyramids of Giza,Statue of Liberty,Big Ben,Ha Long Bay,Golden Bridge,Ben Thanh Market,Hoan Kiem Lake,Mount Fuji,Taj Mahal,Colosseum,Leaning Tower of Pisa,Sydney Opera House,Angkor Wat,Burj Khalifa,Niagara Falls,Tokyo Tower,Petronas Twin Towers,London Eye,White House,Times Square,Landmark 81,Hoi An Ancient Town,Temple of Literature,Ho Chi Minh Mausoleum,Namsan Tower,Empire State Building,Disneyland,Mount Everest,Golden Gate Bridge,Tower Bridge,Marina Bay Sands,One Pillar Pagoda,Dragon Bridge,Stonehenge,Grand Canyon,Great Sphinx,Louvre Museum,Vatican City,Buckingham Palace,Grand Palace Bangkok,Gardens by the Bay,Independence Palace,Notre-Dame,Machu Picchu,Christ the Redeemer,Mount Rushmore,Santorini,Wat Arun"], "Celebrities": ["🌟", "#f25fd0", "Taylor Swift,Michael Jackson,Cristiano Ronaldo,Lionel Messi,Jackie Chan,BTS,Blackpink,Lisa,Justin Bieber,Ariana Grande,Billie Eilish,Beyonce,Rihanna,Lady Gaga,Ed Sheeran,Bruno Mars,Selena Gomez,Tom Cruise,Leonardo DiCaprio,Dwayne Johnson,Will Smith,Brad Pitt,Angelina Jolie,Emma Watson,Bruce Lee,Mr. Bean,MrBeast,Elon Musk,Lewis Hamilton,Neymar,David Beckham,Son Tung M-TP,Stephen Curry,Tran Thanh,Gordon Ramsay,Adele,Shakira,Keanu Reeves,Zendaya,Jack Ma,Bill Gates,Usain Bolt,Serena Williams,Charlie Chaplin,Kevin Hart,Freddie Mercury,LeBron James,Max Verstappen,IShowSpeed,Quang Hai"], "Brands": ["🛍️", "#00b8c4", "Apple,Samsung,Google,YouTube,Facebook,TikTok,Instagram,Netflix,Coca-Cola,Pepsi,McDonald's,KFC,Starbucks,Nike,Adidas,Puma,Sony,LG,Panasonic,Canon,Vans,Xiaomi,Nintendo,Lego,Disney,Shopee,Lazada,Grab,Vinamilk,Highlands Coffee,Oreo,KitKat,IKEA,Uniqlo,Zara,H&M,Gucci,Chanel,Louis Vuitton,Rolex,Microsoft,Amazon,Spotify,Red Bull,Heineken,Converse,Bang & Olufsen,Hasselblad,Dior,Swarovski"], "Actions": ["🤸", "#7ac943", "Sleeping,Eating,Drinking,Running,Jumping,Dancing,Singing,Crying,Laughing,Cooking,Brushing teeth,Washing hands,Taking a shower,Combing hair,Reading,Writing,Driving,Swimming,Sweeping,Washing dishes,Sneezing,Coughing,Yawning,Waving,Clapping,Hugging,Taking a selfie,Calling a friend,Typing,Climbing stairs,Riding a bike,Opening a gift,Blowing a balloon,Drawing,Fishing,Sleepwalking,Ironing,Sewing,Juggling,Meditating,Tiptoeing,Whispering,Bargaining,Threading a needle,Changing a diaper,Hypnotizing,Eavesdropping,Procrastinating,Conducting an orchestra,Tightrope walking"], "Car brands": ["🚗", "#ff5d5d", "Toyota,Honda,Hyundai,Kia,Mazda,Ford,VinFast,Mitsubishi,Nissan,Suzuki,BMW,Mercedes-Benz,Audi,Volkswagen,Lexus,Tesla,Chevrolet,Porsche,Ferrari,Lamborghini,Volvo,Subaru,Isuzu,Peugeot,Jeep,Land Rover,Mini,Rolls-Royce,Bentley,BYD,MG,Daewoo,Hino,Renault,Jaguar,Maserati,Bugatti,McLaren,Aston Martin,Cadillac,Fiat,Skoda,Infiniti,Acura,Dodge,Koenigsegg,Pagani,Lancia,Alfa Romeo,Genesis"], "Movies": ["🎬", "#6b7cff", "Harry Potter,Fast and Furious,Batman,Suicide Squad,Avengers,One Piece,Detective Conan,Crayon Shin-chan,Doraemon,Superman,Avatar,Inside Out,Baymax,Toy Story,The Lion King,Titanic,Spider-Man,Frozen,Iron Man,Minions,Despicable Me,Kung Fu Panda,Finding Nemo,Ice Age,Jaws,Monsters Inc,Zootopia,Jurassic Park,Transformers,Pokemon,Naruto,Dragon Ball,Home Alone,Cars,Coco,Star Wars,Joker,Aquaman,Wonder Woman,Black Panther,Encanto,Ratatouille,Beauty and the Beast,John Wick,Mission Impossible,Twilight,Godzilla,King Kong,The Godfather,Ghostbusters"]};
+const $=id=>document.getElementById(id);
+let saved={};try{saved=JSON.parse(localStorage.getItem("charades2"))||{}}catch(e){}
+const picked=new Set((saved.picked||[]).filter(n=>TOPICS[n]));
+let mixing=false,single="",per=saved.per||10,wordEnds=0,ticked=0;
+let time=saved.time||60;
+const save=()=>{try{localStorage.setItem("charades2",JSON.stringify({picked:[...picked],time,per}))}catch(e){}};
+const show=id=>document.querySelectorAll("section").forEach(s=>s.classList.toggle("on",s.id===id));
+
+const tiles={};
+function tile(name,emoji,colour,fn){
+  const b=document.createElement("button");b.className="tile";b.style.setProperty("--c",colour);
+  const i=document.createElement("span");i.textContent=emoji;b.append(i,name);b.onclick=fn;$("topics").append(b);return b;
+}
+function drawHome(){
+  mix.setAttribute("aria-pressed",mixing);
+  for(const [n,b] of Object.entries(tiles))mixing?b.setAttribute("aria-pressed",picked.has(n)):b.removeAttribute("aria-pressed");
+  $("go").hidden=!mixing;$("go").disabled=!picked.size;
+}
+const mix=tile("Mix","🔀","#3b2a5a",()=>{mixing=!mixing;drawHome()});
+for(const [name,[emoji,colour]] of Object.entries(TOPICS))tiles[name]=tile(name,emoji,colour,()=>{
+  if(!mixing){single=name;show("time");return}
+  picked.has(name)?picked.delete(name):picked.add(name);save();drawHome();
+});
+drawHome();
+$("go").onclick=()=>{single="";show("time")};
+function choices(id,list,now,set){
+  $(id).replaceChildren(...list.map(t=>{const b=document.createElement("button");b.textContent=t+"s";b.setAttribute("aria-pressed",t===now);b.onclick=()=>{set(t);save();drawTimes()};return b}));
+}
+function drawTimes(){
+  choices("times",[30,60,90,120],time,t=>time=t);
+  choices("wordTimes",[5,8,10,15],per,t=>per=t);
+}
+drawTimes();
+document.querySelectorAll("[data-go]").forEach(b=>b.onclick=()=>show(b.dataset.go));
+
+let deck=[],word="",results=[],state="off",ends=0,timer=0,flash=0,neutral=false,sensor=false,audio,lock;
+const pool=()=>[...new Set((single?[single]:[...picked]).flatMap(n=>TOPICS[n][2].split(",")))];
+function shuffle(a){for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a}
+function beep(f,d=.15){try{const o=audio.createOscillator(),g=audio.createGain();o.frequency.value=f;g.gain.value=.2;o.connect(g).connect(audio.destination);o.start();o.stop(audio.currentTime+d)}catch(e){}}
+function say(text){
+  const w=$("word"),box=$("stage");w.textContent=text;
+  let size=Math.min(box.clientWidth/3,box.clientHeight*.6,190);w.style.fontSize=size+"px";
+  while(size>20&&(w.scrollWidth>w.clientWidth||w.offsetHeight>box.clientHeight)){size-=4;w.style.fontSize=size+"px"}
+}
+function next(){if(!deck.length)deck=shuffle(pool());word=deck.pop();say(word);wordEnds=Date.now()+per*1000;ticked=0}
+const count=ok=>results.filter(r=>r[1]===ok).length;
+function start(){
+  askMotion();
+  try{audio=audio||new (window.AudioContext||window.webkitAudioContext)();audio.resume()}catch(e){}
+  try{document.documentElement.requestFullscreen?.().catch(()=>{})}catch(e){}
+  navigator.wakeLock?.request("screen").then(l=>lock=l).catch(()=>{});
+  stopTimers();results=[];deck=shuffle(pool());show("play");state="ready";$("play").className="on";
+  let n=3;$("score").textContent="✓ 0";$("clock").textContent=time+"s";say(n);beep(500);
+  timer=setInterval(()=>{
+    if(--n>0){say(n);beep(500);return}
+    clearInterval(timer);state="play";neutral=false;ends=Date.now()+time*1000;next();beep(900,.3);
+    timer=setInterval(()=>{const left=Math.ceil((ends-Date.now())/1000);$("clock").textContent=Math.max(left,0)+"s";if(left<=0){finish();return}
+      if(state==="play"){const w=Math.ceil((wordEnds-Date.now())/1000);if(w<=0)answer(false);else if(w<=3&&w!==ticked){ticked=w;beep(1500,.06)}}},200);
+  },1000);
+}
+function answer(ok){
+  if(state!=="play")return;state="flash";
+  results.push([word,ok]);$("score").textContent="✓ "+count(true);
+  $("play").className="on "+(ok?"yes":"no");say(ok?"Correct!":"Skip");
+  beep(ok?1100:250,.25);navigator.vibrate?.(ok?100:[60,60,60]);
+  flash=setTimeout(()=>{$("play").className="on";state="play";next()},700);
+}
+function stopTimers(){clearInterval(timer);clearTimeout(flash)}
+function stop(){stopTimers();state="off";lock?.release().catch(()=>{});lock=null;if(document.fullscreenElement)document.exitFullscreen().catch(()=>{})}
+function finish(){
+  if(state==="play")results.push([word,false]);
+  stop();beep(200,.8);show("end");
+  $("nRight").textContent=count(true);$("nWrong").textContent=count(false);
+  $("list").replaceChildren(...results.map(([w,ok])=>{const li=document.createElement("li");li.className=ok?"y":"n";li.textContent=(ok?"✅ ":"❌ ")+w;return li}));
+}
+$("start").onclick=$("again").onclick=start;
+$("right").onclick=()=>answer(true);
+$("skip").onclick=()=>answer(false);
+$("quit").onclick=()=>{stop();show("home")};
+
+addEventListener("resize",()=>{if(state==="play")say(word)});
+/* z: +1 screen faces ceiling (skip), -1 faces floor (correct), 0 upright on forehead */
+addEventListener("deviceorientation",e=>{
+  if(e.beta==null||e.gamma==null)return;
+  if(!sensor){sensor=true;$("taps").style.display="none"}
+  const r=Math.PI/180,z=Math.cos(e.beta*r)*Math.cos(e.gamma*r);
+  if(Math.abs(z)<.35){neutral=true;return}
+  if(Math.abs(z)>.65&&neutral&&state==="play"){neutral=false;answer(z<0)}
+});
+let P=null;window.claude?.use?.("permissions").then(p=>P=p).catch(()=>{});
+/* must run inside a tap: iPhone and iPad only allow the motion prompt then */
+async function askMotion(){
+  if(sensor)return;
+  try{
+    if(P){const s=await P.state?.("motion");if(s!=="granted"&&s!=="unavailable")await P.request(["motion"])}
+    const D=window.DeviceOrientationEvent;
+    if(D?.requestPermission)await D.requestPermission();
+  }catch(e){}
+}
+</script>
+</body>
+</html>
